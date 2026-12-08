@@ -41,7 +41,7 @@ button { cursor: pointer; }
 .error { color: var(--danger); min-height: 1.2em; }
 .view { height: 100dvh; }
 
-/* ---------- login ---------- */
+/*  login  */
 #login { display: flex; align-items: center; justify-content: center; padding: 16px; }
 .login-card {
   width: 100%; max-width: 380px; background: var(--panel); border-radius: 16px;
@@ -65,7 +65,7 @@ legend { font-weight: 600; margin-bottom: 6px; }
 .links { text-align: center; font-size: 14px; }
 .links a { color: var(--accent); }
 
-/* ---------- layout ---------- */
+/*  layout  */
 #main { display: flex; }
 #sidebar { width: 100%; display: flex; flex-direction: column; background: var(--panel); }
 #chat { width: 100%; display: none; flex-direction: column; background: var(--bg); min-width: 0; }
@@ -95,7 +95,6 @@ body.in-chat #chat { display: flex; }
 .status.connecting { color: #d97706; }
 .status.offline { color: var(--danger); }
 
-/* ---------- chat list ---------- */
 .new-group {
   margin: 10px 12px; padding: 10px; border: 1px dashed var(--accent); color: var(--accent);
   background: transparent; border-radius: 10px; font-weight: 600;
@@ -120,7 +119,6 @@ body.in-chat #chat { display: flex; }
 .badge { background: var(--accent); color: #fff; border-radius: 999px; font-size: 12px; padding: 2px 8px; }
 .section-label { padding: 8px 12px 4px; font-size: 12px; text-transform: uppercase; color: var(--muted); cursor: default !important; border: 0 !important; }
 
-/* ---------- messages ---------- */
 #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 4px; }
 .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--muted); padding: 24px; text-align: center; }
 .msg { display: flex; }
@@ -149,7 +147,7 @@ body.in-chat #chat { display: flex; }
 }
 .send { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--accent); color: #fff; font-size: 18px; }
 
-/* ---------- modal + toast ---------- */
+
 .modal { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
 @media (min-width: 760px) { .modal { align-items: center; } }
 .sheet { background: var(--panel); width: 100%; max-width: 420px; border-radius: 16px 16px 0 0; padding: 20px; max-height: 85dvh; overflow-y: auto; }
