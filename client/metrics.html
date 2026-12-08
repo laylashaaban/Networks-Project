@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LAN Chat · Server metrics</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <style>
+    body { padding: 16px; max-width: 1000px; margin: 0 auto; }
+    h1 { color: var(--accent); margin-bottom: 0; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin: 16px 0; }
+    .card { background: var(--panel); border-radius: 12px; padding: 12px; border: 1px solid var(--line); }
+    .card .label { font-size: 12px; color: var(--muted); }
+    .card .value { font-size: 26px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    canvas { width: 100%; height: 160px; background: var(--panel); border-radius: 12px; border: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; background: var(--panel); font-size: 14px; margin-top: 8px; }
+    th, td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    h2 { font-size: 16px; margin: 20px 0 4px; }
+    .legend span { margin-right: 14px; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Server metrics</h1>
+  <p class="muted"><span id="state">connecting…</span> · refreshes every second · <a href="index.html">back to chat</a></p>
+
+  <div class="cards" id="cards"></div>
+
+  <h2>Last 60 seconds</h2>
+  <div class="legend"><span style="color:#0f766e">■ messages/s</span><span style="color:#c2410c">■ active connections</span></div>
+  <canvas id="chart" width="1000" height="160"></canvas>
+
+  <h2>Per protocol</h2>
+  <table>
+    <thead><tr><th>Protocol</th><th>Active</th><th>Total connections</th><th>Frames in</th><th>Frames out</th><th>Bytes in</th><th>Bytes out</th></tr></thead>
+    <tbody id="protocols"></tbody>
+  </table>
+
+  <h2>Connected devices</h2>
+  <table>
+    <thead><tr><th>User</th><th>Protocol</th><th>Address</th></tr></thead>
+    <tbody id="sessions"></tbody>
+  </table>
+
+  <script>
+    'use strict';
+    const $ = (s) => document.querySelector(s);
+
+    function formatBytes(n) {
+      if (n < 1024) return n + ' B';
+      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
+      return (n / 1048576).toFixed(1) + ' MB';
+    }
+    function formatUptime(s) {
+      const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+      return (h ? h + 'h ' : '') + m + 'm ' + (s % 60) + 's';
+    }
+    function cell(text, cls) {
+      const td = document.createElement('td');
+      td.textContent = text;
+      if (cls) td.className = cls;
+      return td;
+    }
+
+    function render(m) {
+      const cards = [
+        ['Active connections', m.activeConnections],
+        ['Online users', m.server.onlineUsers.length],
+        ['Messages / s', m.messagesPerSecond],
+        ['Bytes in / s', formatBytes(m.bytesInPerSecond)],
+        ['Bytes out / s', formatBytes(m.bytesOutPerSecond)],
+        ['Chat messages routed', m.chatMessages],
+        ['Copies delivered', m.deliveries],
+        ['Stored messages', m.server.storedMessages],
+        ['Groups', m.server.groups],
+        ['Duplicates dropped', m.duplicatesDropped],
+        ['Replayed on reconnect', m.replayedOnReconnect],
+        ['Protocol errors', m.protocolErrors],
+        ['Abrupt disconnects', m.abruptDisconnects],
+        ['Avg processing (µs)', m.avgProcessingMicros],
+        ['Uptime', formatUptime(m.uptimeSeconds)],
+      ];
+      $('#cards').replaceChildren(...cards.map(([label, value]) => {
+        const d = document.createElement('div');
+        d.className = 'card';
+        const l = document.createElement('div'); l.className = 'label'; l.textContent = label;
+        const v = document.createElement('div'); v.className = 'value'; v.textContent = value;
+        d.append(l, v);
+        return d;
+      }));
+
+      $('#protocols').replaceChildren(...Object.entries(m.protocols).map(([name, p]) => {
+        const tr = document.createElement('tr');
+        tr.append(cell(name), cell(p.activeConnections, 'num'), cell(p.totalConnections, 'num'), cell(p.framesIn, 'num'),
+          cell(p.framesOut, 'num'), cell(formatBytes(p.bytesIn), 'num'), cell(formatBytes(p.bytesOut), 'num'));
+        return tr;
+      }));
+
+      $('#sessions').replaceChildren(...m.server.sessions.map((s) => {
+        const tr = document.createElement('tr');
+        tr.append(cell(s.user), cell(s.protocol), cell(s.address));
+        return tr;
+      }));
+
+      drawChart(m.history);
+    }
+
+    function drawChart(history) {
+      const c = $('#chart');
+      const ctx = c.getContext('2d');
+      const w = c.width, h = c.height, pad = 10;
+      ctx.clearRect(0, 0, w, h);
+      if (!history.length) return;
+      const series = (idx, color) => {
+        const max = Math.max(1, ...history.map((p) => p[idx]));
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        history.forEach((p, i) => {
+          const x = pad + (w - 2 * pad) * (i / 59);
+          const y = h - pad - (h - 2 * pad) * (p[idx] / max);
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      };
+      series(1, '#0f766e'); // messages per second
+      series(4, '#c2410c'); // connections
+    }
+
+    async function poll() {
+      try {
+        const res = await fetch('/metrics', { cache: 'no-store' });
+        render(await res.json());
+        $('#state').textContent = 'live';
+      } catch (e) {
+        $('#state').textContent = 'server unreachable';
+      }
+    }
+    poll();
+    setInterval(poll, 1000);
+  </script>
+</body>
+</html>
