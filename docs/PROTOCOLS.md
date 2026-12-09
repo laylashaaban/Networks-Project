@@ -33,6 +33,8 @@ Names: 1–20 characters `A-Z a-z 0-9 _ -` (groups: up to 24). Body ≤ 16 KB.
 | GROUP_ADD | C→S | chat, members | Add members (members only) |
 | GROUP_LEAVE | C→S | chat | Leave a group |
 | GROUP_INFO | S→C | chat, members | Current members (sent on change and on connect) |
+| PING | C→S | – | Keep-alive, sent every 3 s by each phone |
+| PONG | S→C | – | Answer to PING; a phone that hears nothing for 9 s reconnects |
 | ERROR | S→C | error (ref) | The client broke a rule; the connection stays open |
 
 ### Typical exchanges
@@ -62,6 +64,9 @@ Rules the decoder enforces: start line exactly `CMP/1 <TYPE>`, known type, valid
 - **Up**: `POST /api/send?sid=<sid>` with one JSON message → `202` (accepted), `400` (bad message), `410` (session gone: reconnect).
 - **Down**: `GET /api/events?user=<name>&lastSeq=<n>&epoch=<e>` → `text/event-stream`. The GET itself acts as HELLO.
   Each message is one event: `data: {json}` + empty line. `: ping` comment every 15 s keeps the stream alive.
+- **Keep-alive**: the phone POSTs a `PING` every 3 s; if the server hears nothing from a phone for 8 s it closes that
+  session (WebSocket: server ping frame every 3 s, socket read timeout 8 s). A phone that vanishes in airplane mode is
+  therefore removed from the active connections within about 10 s.
 ```json
 {"v":1,"type":"MSG","id":"9f1c2a7e","chat":"g:team","enc":false,"body":"hello"}
 ```
