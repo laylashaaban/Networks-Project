@@ -29,6 +29,7 @@ import java.util.concurrent.Executors;
 public final class HttpGateway {
 
     private static final long SSE_HEARTBEAT_MS = 15_000;
+    private static final long SSE_SILENCE_LIMIT_MS = 8_000;
     private static final int MAX_POST_BYTES = 64 * 1024;
 
     private final int port;
@@ -95,7 +96,7 @@ public final class HttpGateway {
         session.bindWriter(Thread.currentThread());
         ex.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
         ex.getResponseHeaders().set("Cache-Control", "no-cache");
-        ex.sendResponseHeaders(200, 0); // 0 = chunked: the response never "ends" while connected
+        ex.sendResponseHeaders(200, 0); 
         metrics.connectionOpened(SseSession.PROTOCOL);
 
         Message hello = new Message(MessageType.HELLO)
@@ -107,12 +108,18 @@ public final class HttpGateway {
         OutputStream out = ex.getResponseBody();
         try {
             write(out, ": connected\n\n");
+            long lastWrite = System.currentTimeMillis();
             while (!session.isClosed()) {
-                Message m = session.next(SSE_HEARTBEAT_MS);
+                Message m = session.next(1000);
                 if (m == null) {
-                    write(out, ": ping\n\n"); // SSE comment = heartbeat; fails fast if the phone is gone
+                    if (session.silentForMillis() > SSE_SILENCE_LIMIT_MS) break;
+                    if (System.currentTimeMillis() - lastWrite > SSE_HEARTBEAT_MS) {
+                        write(out, ": ping\n\n");
+                        lastWrite = System.currentTimeMillis();
+                    }
                     continue;
                 }
+                lastWrite = System.currentTimeMillis();
                 byte[] event = ("data: " + codec.encode(m) + "\n\n").getBytes(StandardCharsets.UTF_8);
                 out.write(event);
                 out.flush();
@@ -123,7 +130,7 @@ public final class HttpGateway {
         } catch (IOException e) {
             // phone closed the stream or the network dropped
         } finally {
-            Thread.interrupted(); // clear the flag: this pooled thread will serve other requests
+            Thread.interrupted(); 
             service.disconnect(session);
             session.close();
             metrics.connectionClosed(SseSession.PROTOCOL, true);
@@ -142,7 +149,6 @@ public final class HttpGateway {
         }
         Session session = service.findSession(query(ex).get("sid"));
         if (session == null || session.isClosed()) {
-            // the event stream is gone: the client must reconnect, then re-send (it keeps an outbox)
             respond(ex, 410, "application/json", "{\"error\":\"unknown or expired session\"}");
             return;
         }
@@ -154,10 +160,11 @@ public final class HttpGateway {
             respond(ex, 413, "application/json", "{\"error\":\"message too large\"}");
             return;
         }
+        session.touch();
         metrics.received(SseSession.PROTOCOL, body.length);
         try {
             Message m = codec.decode(new String(body, StandardCharsets.UTF_8));
-            service.handle(session, m);   // ACK / ERROR come back on the event stream
+            service.handle(session, m);   
             respond(ex, 202, "application/json", "{\"ok\":true}");
         } catch (ProtocolException e) {
             service.reportBadInput(session, e.getMessage());
@@ -167,7 +174,6 @@ public final class HttpGateway {
 
 
     private void metricsJson(HttpExchange ex) throws IOException {
-        // the "/metrics" context also matches "/metrics.html" (prefix match): serve the page instead
         if (!ex.getRequestURI().getPath().equals("/metrics")) {
             staticFile(ex);
             return;
