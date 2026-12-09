@@ -10,23 +10,7 @@ import chat.transport.WebSocketServer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
-/**
- * Starts the chat server.
- *
- * <pre>
- * java -cp out chat.Main [--http 8080] [--ws 8081] [--client ../client]
- * </pre>
- *
- * Layers started here:
- * <ul>
- *   <li>network/link: {@link NetworkInfo} prints the LAN addresses phones should use;</li>
- *   <li>transport: {@link WebSocketServer} (TCP sockets + WebSocket framing) and
- *       {@link HttpGateway} (HTTP over TCP, incl. Server-Sent Events);</li>
- *   <li>application: {@link ChatService} with the CMP and JSON protocols.</li>
- * </ul>
- */
 public final class Main {
-
     public static void main(String[] args) throws Exception {
         int httpPort = 8080;
         int wsPort = 8081;
@@ -51,10 +35,9 @@ public final class Main {
 
         Log.info("serving web client from " + clientDir.toAbsolutePath().normalize());
         NetworkInfo.printBanner(httpPort, wsPort);
-        Thread.currentThread().join(); // run until Ctrl+C
+        Thread.currentThread().join();
     }
 
-    /** Finds the client folder whether the server is started from the repo root or from server/. */
     private static Path findClientDir() {
         for (String candidate : new String[]{"client", "../client"}) {
             Path p = Path.of(candidate);

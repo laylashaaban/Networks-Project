@@ -8,25 +8,13 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/**
- * Network / link layer helper: finds this laptop's addresses on the local network
- * so the phones know where to connect.
- *
- * <p>For every active network interface (Wi-Fi, Ethernet, hotspot) it reports:
- * the interface name, its MAC address (link layer), its IPv4 address and subnet
- * prefix (network layer). Phones on the same subnet (same Wi-Fi) can reach the
- * server at {@code http://<that IPv4>:<port>}.
- */
 public final class NetworkInfo {
-
-    /** One usable local address. */
     public record LocalAddress(String interfaceName, String displayName, String mac, String ip, int prefixLength) {
     }
 
     private NetworkInfo() {
     }
 
-    /** All IPv4 addresses of interfaces that are up and not loopback/virtual. */
     public static List<LocalAddress> localAddresses() {
         List<LocalAddress> out = new ArrayList<>();
         try {
@@ -39,9 +27,8 @@ public final class NetworkInfo {
                 }
             }
         } catch (SocketException e) {
-            // no interfaces readable: fall through with what we have
         }
-        // private LAN addresses (192.168.x.x, 10.x.x.x, 172.16-31.x.x) first: those are the Wi-Fi ones
+
         out.sort((a, b) -> Boolean.compare(!isPrivate(a.ip()), !isPrivate(b.ip())));
         return out;
     }
@@ -61,7 +48,6 @@ public final class NetworkInfo {
         return sb.toString();
     }
 
-    /** Prints the addresses and the URL each phone should open. */
     public static void printBanner(int httpPort, int wsPort) {
         System.out.println();
         System.out.println("==================================================================");

@@ -10,17 +10,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Real-time server statistics, shown at /metrics.html (JSON at /metrics).
- *
- * <p>Counters are updated by the transports (bytes, connections) and the
- * {@link ChatService} (routed messages, duplicates, replays, errors). A background
- * task samples them once per second to compute rates (messages/s, bytes/s) and keeps
- * the last 60 seconds of history for the dashboard graph.
- */
 public final class Metrics {
-
-    /** Counters kept separately for each application-layer protocol. */
     private static final class ProtocolStats {
         final AtomicLong active = new AtomicLong();
         final AtomicLong opened = new AtomicLong();
@@ -35,18 +25,17 @@ public final class Metrics {
     private final long startMillis = System.currentTimeMillis();
     private final Map<String, ProtocolStats> perProtocol = new ConcurrentHashMap<>();
 
-    private final AtomicLong chatMessages = new AtomicLong();     // MSG accepted and routed
-    private final AtomicLong deliveries = new AtomicLong();       // MSG copies queued to devices
-    private final AtomicLong duplicates = new AtomicLong();       // re-sent MSG ignored
-    private final AtomicLong replayed = new AtomicLong();         // messages replayed by offline sync
+    private final AtomicLong chatMessages = new AtomicLong();
+    private final AtomicLong deliveries = new AtomicLong();
+    private final AtomicLong duplicates = new AtomicLong();
+    private final AtomicLong replayed = new AtomicLong();
     private final AtomicLong protocolErrors = new AtomicLong();
-    private final AtomicLong closedAbruptly = new AtomicLong();   // sockets that died without a close handshake
+    private final AtomicLong closedAbruptly = new AtomicLong();
     private final AtomicLong processingNanos = new AtomicLong();
     private final AtomicLong processedCount = new AtomicLong();
 
-    // rates, computed every second by the sampler
     private volatile double msgsPerSec, framesInPerSec, framesOutPerSec, bytesInPerSec, bytesOutPerSec;
-    private final Deque<long[]> history = new ArrayDeque<>(); // [time, msgs/s, bytesIn/s, bytesOut/s, connections]
+    private final Deque<long[]> history = new ArrayDeque<>();
     private long lastMsgs, lastFramesIn, lastFramesOut, lastBytesIn, lastBytesOut;
 
     private final ScheduledExecutorService sampler = Executors.newSingleThreadScheduledExecutor(r -> {
@@ -62,8 +51,6 @@ public final class Metrics {
     private ProtocolStats stats(String protocol) {
         return perProtocol.computeIfAbsent(protocol, p -> new ProtocolStats());
     }
-
-    // ------------------------------------------------------------ updates from transports
 
     public void connectionOpened(String protocol) {
         stats(protocol).active.incrementAndGet();
@@ -84,8 +71,6 @@ public final class Metrics {
         stats(protocol).framesOut.incrementAndGet();
         stats(protocol).bytesOut.addAndGet(bytes);
     }
-
-    // ------------------------------------------------------------ updates from ChatService
 
     void chatMessage(int copies) {
         chatMessages.incrementAndGet();
@@ -108,8 +93,6 @@ public final class Metrics {
         processingNanos.addAndGet(nanos);
         processedCount.incrementAndGet();
     }
-
-    // ------------------------------------------------------------ sampling
 
     private synchronized void sample() {
         long msgs = chatMessages.get();
@@ -136,7 +119,6 @@ public final class Metrics {
         while (history.size() > HISTORY_SECONDS) history.removeFirst();
     }
 
-    /** All metrics as a JSON-friendly map. */
     public synchronized Map<String, Object> snapshot() {
         Map<String, Object> m = new LinkedHashMap<>();
         long totalActive = 0;

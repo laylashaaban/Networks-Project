@@ -11,17 +11,8 @@ import java.net.Socket;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/**
- * Transport layer for Protocol A: a TCP listening socket that accepts WebSocket clients.
- *
- * <p>One accept thread; each accepted TCP connection is served by its own thread
- * (thread-per-connection), so many phones can be connected at the same time and a
- * problem on one connection never blocks the others.
- */
 public final class WebSocketServer {
-
-    /** A socket that sends nothing for this long is considered dead (we ping every 15 s). */
-    static final int IDLE_TIMEOUT_MS = 45_000;
+    static final int IDLE_TIMEOUT_MS = 8_000;
     private static final int HANDSHAKE_TIMEOUT_MS = 10_000;
 
     private final int port;
@@ -43,7 +34,7 @@ public final class WebSocketServer {
     public void start() throws IOException {
         serverSocket = new ServerSocket();
         serverSocket.setReuseAddress(true);
-        serverSocket.bind(new InetSocketAddress(port), 128); // 0.0.0.0 = every network interface
+        serverSocket.bind(new InetSocketAddress(port), 128);
         Thread acceptor = new Thread(this::acceptLoop, "ws-accept");
         acceptor.setDaemon(true);
         acceptor.start();
@@ -67,7 +58,7 @@ public final class WebSocketServer {
     private void serve(Socket socket) {
         String remote = socket.getInetAddress().getHostAddress() + ":" + socket.getPort();
         try {
-            socket.setTcpNoDelay(true);            // send small chat frames immediately (no Nagle delay)
+            socket.setTcpNoDelay(true);
             socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
             WebSocketConnection conn = WebSocketConnection.accept(socket);
             socket.setSoTimeout(IDLE_TIMEOUT_MS);
@@ -78,7 +69,6 @@ public final class WebSocketServer {
             try {
                 socket.close();
             } catch (IOException ignored) {
-                // already closed
             }
         }
     }

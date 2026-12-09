@@ -7,28 +7,17 @@ import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
-/**
- * One connected client device, whatever protocol it speaks.
- *
- * <p>Every session has its own <b>outgoing queue</b> and its own writer thread
- * (owned by the transport). The {@link ChatService} only puts messages into the
- * queue, so a slow or dead phone can never block delivery to the other phones.
- *
- * <p>Subclasses: {@code WsSession} (CMP over WebSocket) and {@code SseSession}
- * (JSON over HTTP/SSE).
- */
 public abstract class Session {
-
-    /** If a client falls this far behind it is disconnected (it will re-sync on reconnect). */
     private static final int MAX_QUEUE = 10_000;
 
     private final String id = UUID.randomUUID().toString();
     private final String protocol;
     private final String remoteAddress;
     private final BlockingQueue<Message> outgoing = new LinkedBlockingQueue<>(MAX_QUEUE);
-    private volatile String user;          // set after HELLO
+    private volatile String user;
     private volatile boolean closed;
-    protected volatile Thread writerThread; // interrupted on close so it stops waiting
+    private volatile long lastHeard = System.currentTimeMillis();
+    protected volatile Thread writerThread;
 
     protected Session(String protocol, String remoteAddress) {
         this.protocol = protocol;
@@ -55,15 +44,18 @@ public abstract class Session {
         this.user = user;
     }
 
+    public void touch() {
+        lastHeard = System.currentTimeMillis();
+    }
+
+    public long silentForMillis() {
+        return System.currentTimeMillis() - lastHeard;
+    }
+
     public boolean isClosed() {
         return closed;
     }
 
-    /**
-     * Queues a message for this client. Never blocks. If the queue is full the client
-     * is too slow; we disconnect it rather than run out of memory. Nothing is lost,
-     * because every chat message is in the {@link MessageStore} and is replayed on reconnect.
-     */
     public void deliver(Message m) {
         if (closed) return;
         if (!outgoing.offer(m)) {
@@ -72,12 +64,10 @@ public abstract class Session {
         }
     }
 
-    /** Used by the transport's writer thread: next message to send, or null after the timeout. */
     protected Message nextOutgoing(long timeoutMs) throws InterruptedException {
         return outgoing.poll(timeoutMs, TimeUnit.MILLISECONDS);
     }
 
-    /** Closes the session (idempotent). The transport then calls ChatService.disconnect. */
     public final void close() {
         if (closed) return;
         closed = true;
@@ -86,11 +76,9 @@ public abstract class Session {
         try {
             closeTransport();
         } catch (Exception ignored) {
-            // the socket may already be gone; nothing else to do
         }
     }
 
-    /** Closes the underlying socket / HTTP exchange. */
     protected abstract void closeTransport();
 
     @Override

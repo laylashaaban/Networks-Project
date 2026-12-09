@@ -20,30 +20,11 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * A WebSocket connection (RFC 6455) built directly on a TCP {@link Socket}.
- *
- * <p>We implement the protocol ourselves (no library) so the transport layer is
- * fully visible:
- * <ol>
- *   <li><b>Opening handshake</b>: the browser sends an HTTP GET with
- *       {@code Upgrade: websocket} and a random {@code Sec-WebSocket-Key}; we answer
- *       {@code 101 Switching Protocols} with
- *       {@code Sec-WebSocket-Accept = base64(SHA-1(key + GUID))}.</li>
- *   <li><b>Framing</b>: after the handshake the TCP byte stream is cut into frames:
- *       FIN bit + opcode, payload length (7 bits, or 16 / 64-bit extended),
- *       a 4-byte mask (client-to-server frames are always masked), then the payload.</li>
- *   <li><b>Control frames</b>: ping/pong keep the connection alive and detect dead
- *       phones; close ends the connection cleanly.</li>
- * </ol>
- */
 public final class WebSocketConnection {
-
     private static final String GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
     private static final int MAX_HANDSHAKE_BYTES = 8192;
     private static final int MAX_MESSAGE_BYTES = 256 * 1024;
 
-    // opcodes
     private static final int OP_CONTINUATION = 0x0;
     private static final int OP_TEXT = 0x1;
     private static final int OP_BINARY = 0x2;
@@ -69,16 +50,10 @@ public final class WebSocketConnection {
         return path;
     }
 
-    /** True if the peer ended the connection with a proper close frame. */
     public boolean closedCleanly() {
         return closeReceived;
     }
 
-    // =====================================================================
-    //  Opening handshake
-    // =====================================================================
-
-    /** Performs the server side of the opening handshake. Throws if the request is not a valid upgrade. */
     public static WebSocketConnection accept(Socket socket) throws IOException {
         InputStream raw = new BufferedInputStream(socket.getInputStream());
         OutputStream out = new BufferedOutputStream(socket.getOutputStream());
@@ -115,11 +90,10 @@ public final class WebSocketConnection {
         return new WebSocketConnection(socket, new DataInputStream(raw), out, requestLine[1]);
     }
 
-    /** Reads bytes until the blank line that ends the HTTP request head. */
     private static String readHttpHead(InputStream in) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
-        int last4 = 0; // the last four bytes read, packed into one int
-        while (last4 != 0x0D0A0D0A) { // "\r\n\r\n"
+        int last4 = 0;
+        while (last4 != 0x0D0A0D0A) {
             int b = in.read();
             if (b < 0) throw new EOFException("connection closed during handshake");
             buf.write(b);
@@ -137,16 +111,8 @@ public final class WebSocketConnection {
         }
     }
 
-    // =====================================================================
-    //  Reading frames
-    // =====================================================================
-
-    /**
-     * Reads the next complete text message (joining fragmented frames).
-     * Answers pings automatically. Returns null when the peer closed the connection.
-     */
     public String readText() throws IOException {
-        ByteArrayOutputStream message = null; // non-null while a fragmented message is in progress
+        ByteArrayOutputStream message = null;
         while (true) {
             int b0 = in.readUnsignedByte();
             int b1 = in.readUnsignedByte();
@@ -167,7 +133,7 @@ public final class WebSocketConnection {
             in.readFully(payload);
             for (int i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
 
-            if (opcode >= 0x8) { // ---- control frame ----
+            if (opcode >= 0x8) {
                 if (!fin || len > 125) throw protocolError(1002, "bad control frame");
                 switch (opcode) {
                     case OP_CLOSE -> {
@@ -176,13 +142,12 @@ public final class WebSocketConnection {
                         return null;
                     }
                     case OP_PING -> writeFrame(OP_PONG, payload);
-                    case OP_PONG -> { /* reply to our keep-alive ping: nothing to do */ }
+                    case OP_PONG -> {  }
                     default -> throw protocolError(1002, "unknown control opcode " + opcode);
                 }
                 continue;
             }
 
-            // ---- data frame ----
             if (opcode == OP_BINARY) throw protocolError(1003, "binary frames are not supported (CMP is text)");
             if (opcode == OP_TEXT) {
                 if (message != null) throw protocolError(1002, "new message before previous one finished");
@@ -213,16 +178,10 @@ public final class WebSocketConnection {
         try {
             sendClose(closeCode);
         } catch (IOException ignored) {
-            // already broken
         }
         return new IOException("WebSocket protocol error: " + reason);
     }
 
-    // =====================================================================
-    //  Writing frames (server frames are never masked)
-    // =====================================================================
-
-    /** Sends one text message as a single frame. Returns the number of bytes written. */
     public int sendText(String text) throws IOException {
         return writeFrame(OP_TEXT, text.getBytes(StandardCharsets.UTF_8));
     }
@@ -237,10 +196,9 @@ public final class WebSocketConnection {
         writeFrame(OP_CLOSE, new byte[]{(byte) (code >> 8), (byte) code});
     }
 
-    /** Several threads may write (writer thread + reader answering pings), so writing is synchronized. */
     private synchronized int writeFrame(int opcode, byte[] payload) throws IOException {
         int headerLen;
-        out.write(0x80 | opcode); // FIN + opcode
+        out.write(0x80 | opcode);
         if (payload.length <= 125) {
             out.write(payload.length);
             headerLen = 2;
@@ -260,17 +218,14 @@ public final class WebSocketConnection {
         return headerLen + payload.length;
     }
 
-    /** Sends a close frame (best effort) and closes the TCP socket. */
     public void close() {
         try {
             sendClose(1000);
         } catch (IOException ignored) {
-            // socket already dead
         }
         try {
             socket.close();
         } catch (IOException ignored) {
-            // nothing else to do
         }
     }
 }

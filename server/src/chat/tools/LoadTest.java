@@ -13,21 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
-/**
- * Performance metric: <b>scalability</b> (and a second protocol comparison).
- *
- * <p>For each number of clients N: connect N bot clients, put them all in one group,
- * let one of them send M messages, and measure for every delivered copy the time from
- * "sender wrote it" to "receiver decoded it". All bots run in this one JVM, so they
- * share the same clock and the one-way latency is exact.
- *
- * <pre>
- * java -cp out chat.tools.LoadTest --host 192.168.1.5 --protocol both --clients 1,5,10,25,50 --messages 50
- * </pre>
- * Run it on a second laptop on the same Wi-Fi to include the real network.
- */
 public final class LoadTest {
-
     public static void main(String[] args) throws Exception {
         String host = "127.0.0.1";
         int httpPort = 8080, wsPort = 8081, messages = 50, intervalMs = 20;
@@ -116,7 +102,7 @@ public final class LoadTest {
         long deadline = System.currentTimeMillis() + 15_000;
         while (received.get() < expected && System.currentTimeMillis() < deadline) Thread.sleep(10);
         double seconds = (System.nanoTime() - start) / 1e9;
-        Thread.sleep(300); // give late duplicates a chance to show up
+        Thread.sleep(300);
 
         List<Double> sorted = new ArrayList<>(latencies);
         Collections.sort(sorted);
