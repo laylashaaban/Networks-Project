@@ -7,12 +7,14 @@ public enum MessageType {
     GROUP_CREATE(Message.CHAT, Message.MEMBERS),
     GROUP_ADD(Message.CHAT, Message.MEMBERS),
     GROUP_LEAVE(Message.CHAT),
+    PING,
     // server -> client
     WELCOME(Message.USER, Message.SID),
     ACK(Message.ID, Message.SEQ),
     SYNC_DONE(Message.SEQ),
     PRESENCE(Message.USERS, Message.ONLINE),
     GROUP_INFO(Message.CHAT, Message.MEMBERS),
+    PONG,
     ERROR(Message.ERROR);
 
     private final String[] required;
