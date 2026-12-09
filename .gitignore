@@ -1,0 +1,7 @@
+server/out/
+server/sources.txt
+*.class
+.DS_Store
+.idea/
+.vscode/
+*.iml
