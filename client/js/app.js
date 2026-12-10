@@ -90,7 +90,8 @@ function connect() {
 }
 
 function onTransportClosed(t) {
-  if (t !== state.transport) return; // an old transport we replaced on purpose
+  if (t !== state.transport || t.handledClose) return; // an old transport, or already handled
+  t.handledClose = true;
   setStatus('offline');
   state.retryTimer = setTimeout(connect, state.retryDelay);
   state.retryDelay = Math.min(state.retryDelay * 2, 8000); // back off: 1 s, 2 s, 4 s, 8 s
@@ -117,7 +118,18 @@ document.addEventListener('visibilitychange', () => {
     markRead();
   }
 });
-window.addEventListener('online', () => { if (state.me && state.status !== 'online') connect(); });
+// After airplane mode the old connection may be dead without the browser noticing: always reconnect at once.
+window.addEventListener('online', () => {
+  if (!state.me) return;
+  state.retryDelay = 1000;
+  connect();
+});
+window.addEventListener('offline', () => {
+  if (state.me && state.transport) {
+    state.transport.close();
+    onTransportClosed(state.transport);
+  }
+});
 
 // =====================================================================
 //  Messages from the server
@@ -153,6 +165,8 @@ function onServerMessage(t, msg) {
     case 'ERROR':
       onError(msg);
       break;
+    case 'PONG': // keep-alive answer, nothing to show
+      return;
     default:
       console.warn('unknown message type', msg.type);
   }
@@ -678,8 +692,10 @@ $('#composer').addEventListener('submit', (e) => {
   box.style.height = '';
   box.focus();
 });
+// On a computer Enter sends (Shift+Enter = new line). On a phone Enter makes a new line and the ➤ button sends.
+const isTouchDevice = window.matchMedia('(pointer: coarse)').matches;
 $('#text').addEventListener('keydown', (e) => {
-  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isTouchDevice) {
     e.preventDefault();
     $('#composer').requestSubmit();
   }
