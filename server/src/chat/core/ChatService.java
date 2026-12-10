@@ -77,6 +77,7 @@ public final class ChatService {
                 case GROUP_CREATE -> createGroup(s, m);
                 case GROUP_ADD -> addToGroup(s, m);
                 case GROUP_LEAVE -> leaveGroup(s, m);
+                case PING -> s.deliver(new Message(MessageType.PONG)); // keep-alive, answered at once
                 default -> throw new ProtocolException("clients may not send " + m.type());
             }
         } catch (ProtocolException e) {
@@ -198,6 +199,8 @@ public final class ChatService {
                 .body(m.body());
         long seq = store.append(stored, user, clientId);
 
+        Log.info("MSG #" + seq + " " + user + " -> " + chat + (stored.getBool(Message.ENC) ? " [encrypted]" : "")
+                + " body: " + preview(m.body()));   // the server only ever sees what the phone sent
         s.deliver(ack(clientId, seq));        // server receipt: the sender can stop retrying
         int copies = deliverTo(members, stored);
         metrics.chatMessage(copies);
@@ -338,6 +341,12 @@ public final class ChatService {
                 .setList(Message.USERS, knownUsers)
                 .setList(Message.ONLINE, new TreeSet<>(devicesByUser.keySet()));
         for (Session s : sessionsById.values()) s.deliver(p);
+    }
+
+    /** First 80 characters of a body, on one line, for the server log. */
+    private static String preview(String body) {
+        String oneLine = body.replace("\n", "\\n").replace("\r", "\\r");
+        return oneLine.length() > 80 ? oneLine.substring(0, 80) + "..." : oneLine;
     }
 
     private static Message ack(String clientId, long seq) {
