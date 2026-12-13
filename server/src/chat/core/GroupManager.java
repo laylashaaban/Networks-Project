@@ -8,21 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Additional feature #1: <b>group chat</b>.
- *
- * <p>Keeps every group and its members. For each member we also remember the
- * sequence number at which they joined ("member since"), so that:
- * <ul>
- *   <li>a new member only receives messages sent after they joined, and</li>
- *   <li>a member who left stops receiving messages immediately.</li>
- * </ul>
- *
- * <p>Not thread-safe on its own: only used inside the synchronized {@link ChatService}.
- */
+
 final class GroupManager {
 
-    /** One group: id ("g:name"), creator, members in join order with their join seq. */
     static final class Group {
         final String id;
         final String creator;
@@ -56,7 +44,6 @@ final class GroupManager {
         return g;
     }
 
-    /** Adds the users that are not members yet; returns the ones actually added. */
     List<String> add(Group g, Collection<String> users, long sinceSeq) {
         List<String> added = new ArrayList<>();
         for (String u : users) {
@@ -65,7 +52,6 @@ final class GroupManager {
         return added;
     }
 
-    /** Removes a member; deletes the group when it becomes empty. */
     void remove(Group g, String user) {
         g.memberSince.remove(user);
         if (g.memberSince.isEmpty()) groups.remove(g.id);
@@ -76,7 +62,6 @@ final class GroupManager {
         return g != null && g.memberSince.containsKey(user);
     }
 
-    /** May this user see the group message with this seq? (member, and joined before it was sent) */
     boolean canSee(String groupId, String user, long seq) {
         Group g = groups.get(groupId);
         if (g == null) return false;
