@@ -1,19 +1,5 @@
 'use strict';
-/*
- * Additional feature #2: symmetric end-to-end encryption.
- *
- * - Algorithm: XSalsa20-Poly1305 ("secretbox" from the TweetNaCl library):
- *   symmetric authenticated encryption = confidentiality + tamper detection.
- * - Key: 32 bytes derived on the phone from a passphrase the chat members agree on
- *   in person (pre-shared key). The passphrase and key NEVER leave the phone.
- * - Every message uses a fresh random 24-byte nonce.
- * - Wire format of an encrypted body:  base64( nonce[24] || ciphertext+tag )
- *   and the message carries enc=true. The server only stores/forwards this text.
- *
- * Why TweetNaCl and not the browser's crypto.subtle? Phones only allow crypto.subtle on
- * https:// pages, and our LAN server is plain http://. crypto.getRandomValues (used for
- * nonces) works everywhere.
- */
+
 const E2E = {
   /** Same passphrase + same chat => same key on every phone. Hashing is repeated to slow down guessing. */
   deriveKey(chatId, passphrase) {
