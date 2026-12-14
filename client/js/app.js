@@ -1,15 +1,5 @@
 'use strict';
-/*
- * The chat app: state, reliability on the client side, and the user interface.
- *
- * Client-side reliability:
- *  - OUTBOX: every message I send stays in the outbox (also saved in localStorage) until the
- *    server's ACK arrives. On reconnect, or if no ACK comes within 5 s, it is sent again.
- *    The server drops repeats (same id), so retrying can never create duplicates.
- *  - LAST SEQ: I remember the highest server sequence number I have. When I (re)connect I
- *    send it in HELLO and the server replays everything I missed -> instant offline sync.
- *  - DE-DUP: messages are indexed by sender + id, so a message is never shown twice.
- */
+
 
 const $ = (sel) => document.querySelector(sel);
 
