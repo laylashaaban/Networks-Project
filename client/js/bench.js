@@ -1,14 +1,5 @@
 'use strict';
-/*
- * Performance evaluation from a real phone.
- *
- * For each test configuration (protocol x encryption):
- *   1. latency: send N messages one after another to my own direct chat and time
- *      send -> my copy comes back from the server (includes encrypt + decrypt when on);
- *   2. throughput: send N messages at once and time until all came back;
- *   3. size: bytes one message takes on the wire in that protocol;
- *   4. crypto cost: time to encrypt + decrypt one message on this phone (no network).
- */
+
 
 const $ = (s) => document.querySelector(s);
 const results = [];
